@@ -6,7 +6,12 @@ to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+- `discover` fingerprints **MedDream PACS** and maps it to a verified advisory:
+  CVE-2025-24485 (TALOS-2025-2177), a pre-auth SSRF in `cecho.php` (CWE-918,
+  CVSS 5.8) where attacker-controlled `ipaddr`/`hostname`/`port` reach
+  `fsockopen()`. Same verify-the-running-version framing as the other notes;
+  pairs naturally with the `ssrf` check.
 
 ## [0.3.0] - 2026-11-20
 

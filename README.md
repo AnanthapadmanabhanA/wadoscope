@@ -212,7 +212,7 @@ writes off production systems and makes read-only assessment the default.
 Alpha (0.3). Shipped: discover / query / **retrieve** (metadata, or a full study
 split into per-instance `.dcm`) / store, the web-layer checks cors, bola,
 **ssrf** (out-of-band) and **xss** (stored, in metadata), and server-fingerprint
-→ known-advisory notes in `discover` (Orthanc, dcm4chee). Roadmap: DICOMweb
+→ known-advisory notes in `discover` (Orthanc, dcm4chee, MedDream). Roadmap: DICOMweb
 request fuzzing, expanding the advisory map, and a cloud-DICOMweb profile
 (Google/Azure/AWS auth + endpoint quirks).
 

@@ -25,6 +25,7 @@ _CLOUD = [
 _SERVER_HINTS = [
     ("orthanc", "Orthanc"),
     ("dcm4chee", "dcm4chee-arc"),
+    ("meddream", "MedDream PACS"),
     ("nginx", "nginx (reverse proxy)"),
     ("apache", "Apache (reverse proxy)"),
 ]
@@ -54,6 +55,14 @@ CVE_NOTES: dict[str, Advisory] = {
         "(GHSA-v4gf-mj3c-fhgw) and JPEG/MP4/multipart parser DoS; "
         "unauthenticated DICOM/HL7 access under review (CVEs pending).",
         "https://github.com/dcm4che/dcm4chee-arc-light/security/advisories",
+    ),
+    "meddream": Advisory(
+        "MedDream PACS",
+        "CVE-2025-24485 (TALOS-2025-2177) — pre-auth SSRF in cecho.php "
+        "(CWE-918, CVSS 5.8): attacker-controlled ipaddr/hostname/port reach "
+        "fsockopen(), enabling internal host/port scanning from the PACS. "
+        "Confirmed in PACS Premium 7.3.5.860 — pair this with the `ssrf` check.",
+        "https://talosintelligence.com/vulnerability_reports/TALOS-2025-2177",
     ),
 }
 

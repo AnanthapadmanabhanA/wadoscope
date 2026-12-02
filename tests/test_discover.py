@@ -17,6 +17,15 @@ def test_fingerprint_cloud_from_host():
         "Google Cloud Healthcare DICOM API"
 
 
+def test_fingerprint_meddream_from_url():
+    assert _fingerprint("https://pacs.example.org/meddream", "") == "MedDream PACS"
+
+
+def test_fingerprint_meddream_wins_over_apache_backend():
+    # MedDream fronts on Apache; the product hint must take precedence.
+    assert _fingerprint("https://host/meddream/", "Apache/2.4.57") == "MedDream PACS"
+
+
 def test_advisory_orthanc_cites_verified_cve():
     adv = advisory_for("Orthanc")
     assert adv is not None
@@ -30,6 +39,15 @@ def test_advisory_dcm4chee_matches_label():
     assert adv is not None
     assert "dcm4chee" in adv.product.lower()
     assert "GHSA-" in adv.summary
+
+
+def test_advisory_meddream_cites_verified_ssrf_cve():
+    adv = advisory_for("MedDream PACS")
+    assert adv is not None
+    assert adv.product == "MedDream PACS"
+    assert "CVE-2025-24485" in adv.summary
+    assert "SSRF" in adv.summary
+    assert adv.url.startswith("https://talosintelligence.com/")
 
 
 def test_advisory_none_for_unmapped_products():
