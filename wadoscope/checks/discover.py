@@ -51,10 +51,15 @@ CVE_NOTES: dict[str, Advisory] = {
     ),
     "dcm4che": Advisory(
         "dcm4chee-arc-light",
-        "2025 advisories — unauthenticated study mass-deletion "
-        "(GHSA-v4gf-mj3c-fhgw) and JPEG/MP4/multipart parser DoS; "
-        "unauthenticated DICOM/HL7 access under review (CVEs pending).",
-        "https://github.com/dcm4che/dcm4chee-arc-light/security/advisories",
+        "CISA ICSMA-26-288-02 (six CVEs; affected 5.35.1, fixed in 5.35.2) — "
+        "default config accepts DICOM associations from unregistered AEs "
+        "without authentication, allowing remote C-FIND/C-GET/C-STORE "
+        "(CVE-2026-105279, CWE-306, CVSS 9.1); unauthorized study "
+        "mass-deletion via the storage status-change REST service "
+        "(CVE-2026-97851, CVSS 9.1); unauthenticated HL7 ADT^A40 patient-merge "
+        "(CVE-2026-105667, CVSS 7.5); plus JPEG/MP4/multipart parser DoS "
+        "(CVE-2026-107621 / CVE-2026-105273 / CVE-2026-101021, CVSS 7.5).",
+        "https://www.cisa.gov/news-events/ics-medical-advisories/icsma-26-288-02",
     ),
     "meddream": Advisory(
         "MedDream PACS",
