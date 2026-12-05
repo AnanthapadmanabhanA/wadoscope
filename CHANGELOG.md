@@ -6,6 +6,17 @@ to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- `discover`'s **dcm4chee-arc** advisory is upgraded from "CVEs pending" to the
+  verified CISA ICS Medical Advisory **ICSMA-26-288-02** (published 2026-10-15;
+  affected 5.35.1, fixed in 5.35.2): unauthenticated DICOM associations from
+  unregistered AEs (CVE-2026-105279, CWE-306, CVSS 9.1), unauthorized study
+  mass-deletion via the storage status-change REST service (CVE-2026-97851,
+  CVSS 9.1), unauthenticated HL7 `ADT^A40` patient-merge (CVE-2026-105667,
+  CVSS 7.5), and JPEG/MP4/multipart parser DoS (CVE-2026-107621 /
+  CVE-2026-105273 / CVE-2026-101021, CVSS 7.5). Same verify-the-running-version
+  framing as the other notes.
+
 ### Added
 - `discover` fingerprints **MedDream PACS** and maps it to a verified advisory:
   CVE-2025-24485 (TALOS-2025-2177), a pre-auth SSRF in `cecho.php` (CWE-918,

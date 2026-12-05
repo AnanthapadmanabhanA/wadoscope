@@ -34,11 +34,16 @@ def test_advisory_orthanc_cites_verified_cve():
     assert adv.url.startswith("https://")
 
 
-def test_advisory_dcm4chee_matches_label():
+def test_advisory_dcm4chee_cites_verified_cisa_cves():
     adv = advisory_for("dcm4chee-arc")
     assert adv is not None
     assert "dcm4chee" in adv.product.lower()
-    assert "GHSA-" in adv.summary
+    # Upgraded from "CVEs pending" to the verified CISA ICSMA-26-288-02 set.
+    assert "ICSMA-26-288-02" in adv.summary
+    assert "CVE-2026-105279" in adv.summary  # unauth DICOM associations
+    assert "CVE-2026-97851" in adv.summary   # unauth study mass-deletion
+    assert "CVE-2026-105667" in adv.summary  # unauth HL7 patient-merge
+    assert adv.url.startswith("https://www.cisa.gov/")
 
 
 def test_advisory_meddream_cites_verified_ssrf_cve():
