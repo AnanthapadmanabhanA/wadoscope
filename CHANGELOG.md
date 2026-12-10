@@ -6,6 +6,15 @@ to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `discover`'s **AWS HealthImaging** fingerprint no longer fires on a bare
+  `medical-imaging` substring, which mislabelled any host with a path segment
+  like `/medical-imaging/` as the managed AWS service. It now requires the real
+  endpoint shape (`medical-imaging.<region>.amazonaws.com`, covering the
+  `runtime-`/`dicom-` data-plane prefixes too) — i.e. both `medical-imaging.`
+  and `amazonaws.com` must be present. The cloud matcher now supports
+  multi-substring (AND) patterns.
+
 ### Changed
 - `discover`'s **dcm4chee-arc** advisory is upgraded from "CVEs pending" to the
   verified CISA ICS Medical Advisory **ICSMA-26-288-02** (published 2026-10-15;
