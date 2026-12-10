@@ -21,6 +21,33 @@ def test_fingerprint_meddream_from_url():
     assert _fingerprint("https://pacs.example.org/meddream", "") == "MedDream PACS"
 
 
+def test_fingerprint_aws_healthimaging_dicomweb_host():
+    # DICOMweb data plane: dicom-medical-imaging.<region>.amazonaws.com
+    url = ("https://dicom-medical-imaging.us-east-1.amazonaws.com/datastore/"
+           "abc123/studies")
+    assert _fingerprint(url, "") == "AWS HealthImaging"
+
+
+def test_fingerprint_aws_healthimaging_control_host():
+    # Control/runtime plane hosts also carry `medical-imaging.` + amazonaws.com.
+    assert _fingerprint("https://medical-imaging.eu-west-1.amazonaws.com", "") == \
+        "AWS HealthImaging"
+    assert _fingerprint(
+        "https://runtime-medical-imaging.ap-southeast-2.amazonaws.com", "") == \
+        "AWS HealthImaging"
+
+
+def test_fingerprint_medical_imaging_path_is_not_aws():
+    # A self-hosted PACS that merely has `/medical-imaging/` in its path must not
+    # be mislabelled AWS HealthImaging — the Server header should win instead.
+    assert _fingerprint(
+        "https://pacs.example.org/medical-imaging/dicom-web", "Orthanc/1.12.4") == \
+        "Orthanc"
+    # With no identifying server header it falls through to "unknown", not AWS.
+    assert _fingerprint("https://pacs.example.org/medical-imaging/rs", "") == \
+        "unknown"
+
+
 def test_fingerprint_meddream_wins_over_apache_backend():
     # MedDream fronts on Apache; the product hint must take precedence.
     assert _fingerprint("https://host/meddream/", "Apache/2.4.57") == "MedDream PACS"

@@ -15,12 +15,19 @@ COMMON_BASES = [
     "/dicom-web", "/dicomweb", "/wado-rs", "/qido-rs", "/rs", "/studies", "",
 ]
 
-# host/header patterns -> product label
-_CLOUD = [
-    ("healthcare.googleapis.com", "Google Cloud Healthcare DICOM API"),
-    ("dicom.azurehealthcareapis.com", "Azure Health Data Services (DICOM)"),
-    ("dicom-medical-imaging", "AWS HealthImaging"),
-    ("medical-imaging", "AWS HealthImaging"),
+# Managed cloud DICOM services -> product label. Each key is a tuple of
+# substrings that must *all* appear (case-insensitive, over URL + Server header)
+# for the label to apply. AWS HealthImaging in particular is matched on its real
+# endpoint host (`medical-imaging.<region>.amazonaws.com`, plus the
+# `runtime-`/`dicom-` data-plane prefixes, all of which contain `medical-imaging.`
+# and `amazonaws.com`) rather than a bare `medical-imaging` substring, so an
+# unrelated host with a path segment like `/medical-imaging/` is not misread as a
+# cloud service. Refs: AWS HealthImaging endpoints
+# https://docs.aws.amazon.com/healthimaging/latest/devguide/endpoints-quotas.html
+_CLOUD: list[tuple[tuple[str, ...], str]] = [
+    (("healthcare.googleapis.com",), "Google Cloud Healthcare DICOM API"),
+    (("dicom.azurehealthcareapis.com",), "Azure Health Data Services (DICOM)"),
+    (("medical-imaging.", "amazonaws.com"), "AWS HealthImaging"),
 ]
 _SERVER_HINTS = [
     ("orthanc", "Orthanc"),
@@ -85,8 +92,8 @@ class EndpointFinding:
 
 def _fingerprint(url: str, server_header: str) -> str:
     low = (url + " " + server_header).lower()
-    for pat, label in _CLOUD:
-        if pat in low:
+    for needles, label in _CLOUD:
+        if all(n in low for n in needles):
             return label
     for pat, label in _SERVER_HINTS:
         if pat in low:
