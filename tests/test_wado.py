@@ -1,6 +1,12 @@
-"""Unit tests for WADO-RS multipart splitting (pure, no network)."""
+"""Unit tests for WADO-RS multipart splitting and retrieval (no real network).
+
+The splitting/naming tests are pure. The ``retrieve_*`` tests drive the two
+functions over a faked client (no sockets), locking the defensive branches that
+keep the read primitives from blowing up on a misbehaving or hostile PACS.
+"""
 from __future__ import annotations
 
+import json
 import os
 import warnings
 from io import BytesIO
@@ -11,6 +17,7 @@ from wadoscope.web.stow import _build_multipart
 from wadoscope.web.wado import (
     _boundary,
     _instance_filename,
+    retrieve_metadata,
     retrieve_study,
     split_multipart,
 )
@@ -129,3 +136,109 @@ def test_retrieve_study_keeps_instance_files_inside_out_dir(tmp_path):
         ["1.2.3.4.5.dcm", "instance_001.dcm"]
     # the traversal target was never created outside out_dir
     assert not (tmp_path / "etc" / "passwd").exists()
+
+
+# ── retrieve_metadata: content-type / status guards (faked client) ───────────
+
+class _FakeJsonClient:
+    """Stand-in exposing just the ``get_json`` that ``retrieve_metadata`` uses."""
+
+    def __init__(self, response):
+        self._response = response
+        self.paths: list[str] = []
+
+    def get_json(self, path, params=None, origin=None):
+        self.paths.append(path)
+        return self._response
+
+
+def _json_get(status, *, content_type, body=b""):
+    import httpx
+    req = httpx.Request("GET", "http://pacs.invalid/")
+    return httpx.Response(status, headers={"content-type": content_type},
+                          content=body, request=req)
+
+
+def test_retrieve_metadata_returns_json_list_and_uses_study_path():
+    payload = [{"00080018": {"vr": "UI", "Value": ["1.2.3"]}}]
+    client = _FakeJsonClient(
+        _json_get(200, content_type="application/dicom+json",
+                  body=json.dumps(payload).encode()))
+    assert retrieve_metadata(client, "1.2.840.113.42") == payload
+    assert client.paths == ["/studies/1.2.840.113.42/metadata"]
+
+
+def test_retrieve_metadata_uses_series_path_when_series_given():
+    client = _FakeJsonClient(
+        _json_get(200, content_type="application/dicom+json", body=b"[]"))
+    assert retrieve_metadata(client, "9.9", series_uid="8.8") == []
+    assert client.paths == ["/studies/9.9/series/8.8/metadata"]
+
+
+def test_retrieve_metadata_empty_on_204_no_content():
+    # A 204 must not trigger a JSON parse (empty body) — return [] cleanly.
+    client = _FakeJsonClient(_json_get(204, content_type="application/dicom+json"))
+    assert retrieve_metadata(client, "1.2.3") == []
+
+
+def test_retrieve_metadata_empty_on_non_json_body():
+    # A hostile/misconfigured PACS can answer 200 with an HTML error page or
+    # some other content type; the exfil primitive must not try to parse it.
+    client = _FakeJsonClient(
+        _json_get(200, content_type="text/html; charset=utf-8",
+                  body=b"<html><body>login required</body></html>"))
+    assert retrieve_metadata(client, "1.2.3") == []
+
+
+def test_retrieve_metadata_raises_on_error_status():
+    client = _FakeJsonClient(
+        _json_get(500, content_type="application/dicom+json", body=b"boom"))
+    import httpx
+    with pytest.raises(httpx.HTTPStatusError):
+        retrieve_metadata(client, "1.2.3")
+
+
+# ── retrieve_study: raw multipart fallback (faked client) ────────────────────
+
+class _FakeRawClient:
+    def __init__(self, response):
+        self._response = response
+        self.calls: list[tuple[str, str | None]] = []
+
+    def get_raw(self, path, accept=None, origin=None):
+        self.calls.append((path, accept))
+        return self._response
+
+
+def test_retrieve_study_raw_fallback_when_split_disabled(tmp_path):
+    # With split=False the whole multipart body is written verbatim to a single
+    # <study_uid>.multipart file for later offline parsing.
+    blobs = [b"\x00" * 128 + b"DICMone", b"two"]
+    body, ctype = _build_multipart(blobs)
+    import httpx
+    req = httpx.Request("GET", "http://pacs.invalid/studies/5.5")
+    resp = httpx.Response(200, headers={"content-type": ctype},
+                          content=body, request=req)
+    client = _FakeRawClient(resp)
+
+    written = retrieve_study(client, "5.5", str(tmp_path), split=False)
+
+    assert written == [str(tmp_path / "5.5.multipart")]
+    assert (tmp_path / "5.5.multipart").read_bytes() == body
+
+
+def test_retrieve_study_raw_fallback_when_body_has_no_boundary(tmp_path):
+    # split=True but the response is not parseable multipart (no boundary):
+    # split_multipart yields nothing, so retrieve_study saves the raw body
+    # rather than silently writing zero files.
+    raw = b"not-multipart-at-all"
+    import httpx
+    req = httpx.Request("GET", "http://pacs.invalid/studies/7.7")
+    resp = httpx.Response(200, headers={"content-type": "application/dicom"},
+                          content=raw, request=req)
+    client = _FakeRawClient(resp)
+
+    written = retrieve_study(client, "7.7", str(tmp_path), split=True)
+
+    assert written == [str(tmp_path / "7.7.multipart")]
+    assert (tmp_path / "7.7.multipart").read_bytes() == raw
