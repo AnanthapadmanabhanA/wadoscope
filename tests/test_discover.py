@@ -1,7 +1,33 @@
-"""Unit tests for discover's fingerprint → advisory mapping (pure, no network)."""
+"""Unit tests for discover's fingerprint → advisory mapping and the
+``discover()`` probe orchestration.
+
+The fingerprint/advisory tests are pure. The orchestration tests drive the real
+``httpx`` client through an ``httpx.MockTransport`` so no socket is opened — they
+cover the branches the in-process mock lab in ``test_integration.py`` does not
+reach: a server that enforces auth (401/403) and a host that fails to connect.
+"""
 from __future__ import annotations
 
-from wadoscope.checks.discover import _fingerprint, advisory_for
+import httpx
+import pytest
+
+from wadoscope.checks import discover as discover_mod
+from wadoscope.checks.discover import COMMON_BASES, _fingerprint, advisory_for, discover
+
+
+def _mock_transport(monkeypatch, handler):
+    """Make ``discover()``'s internal ``httpx.Client`` route through *handler*.
+
+    The real client (redirects, header parsing, the safe timeout) still runs;
+    only the transport is swapped, so the test stays hermetic.
+    """
+    real_client = httpx.Client
+
+    def fake_client(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(discover_mod.httpx, "Client", fake_client)
 
 
 def test_fingerprint_orthanc_from_server_header():
@@ -87,3 +113,41 @@ def test_advisory_none_for_unmapped_products():
     assert advisory_for("Google Cloud Healthcare DICOM API") is None
     assert advisory_for("") is None
     assert advisory_for("unknown") is None
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_discover_reports_auth_enforced_without_unauth_warning(monkeypatch, status):
+    # A server that answers /studies with 401/403 is enforcing auth: discover
+    # must record auth_enforced=True and must NOT emit the "UNAUTHENTICATED"
+    # note — a false unauth warning would be a serious finding error.
+    def handler(request):
+        return httpx.Response(status, headers={"server": "nginx"})
+
+    _mock_transport(monkeypatch, handler)
+    findings = discover("https://pacs.example.org", timeout=5.0)
+
+    assert findings, "discover returned no findings"
+    assert all(f.reachable and f.status == status for f in findings)
+    assert all(f.auth_enforced is True for f in findings)
+    assert all(
+        not any("UNAUTHENTICATED" in n for n in f.notes) for f in findings
+    ), "auth-enforced endpoint was wrongly flagged as unauthenticated"
+
+
+def test_discover_records_error_and_continues_on_connection_failure(monkeypatch):
+    # An unreachable host must not abort the whole sweep: each base path is
+    # recorded as unreachable with an error note, and discover keeps probing the
+    # remaining bases.
+    def handler(request):
+        raise httpx.ConnectError("connection refused", request=request)
+
+    _mock_transport(monkeypatch, handler)
+    findings = discover("https://pacs.example.org", timeout=5.0)
+
+    assert len(findings) == len(COMMON_BASES), "sweep stopped early on error"
+    for f in findings:
+        assert f.reachable is False
+        assert f.status is None
+        assert f.auth_enforced is None
+        assert any(n.startswith("error:") for n in f.notes)
+        assert any("ConnectError" in n for n in f.notes)
