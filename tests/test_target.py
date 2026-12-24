@@ -30,3 +30,35 @@ def test_bearer_auth_detected():
 def test_empty_rejected():
     with pytest.raises(ValueError):
         parse_web_target("")
+
+
+@pytest.mark.parametrize("bad", ["/dicom-web", "https://", "http://"])
+def test_url_without_host_rejected(bad):
+    # A string with no host (a bare path, or a scheme with nothing after it)
+    # must be rejected rather than silently normalised into a broken target
+    # that every later request would fail against.
+    with pytest.raises(ValueError):
+        parse_web_target(bad)
+
+
+def test_str_does_not_leak_basic_password():
+    # The target string is printed to the console and written to logs/reports,
+    # so it must never expose the supplied password — only the auth *mode*.
+    t = parse_web_target("https://pacs.example.org:8042/dicom-web",
+                         username="admin", password="s3cr3t-pw")
+    s = str(t)
+    assert "s3cr3t-pw" not in s
+    assert "admin" not in s
+    assert "auth=basic" in s
+    assert t.base_url in s
+
+
+def test_str_does_not_leak_bearer_token():
+    # Same guard for bearer tokens — a leaked token in output is a credential
+    # disclosure.
+    t = parse_web_target("https://pacs.example.org/dicom-web",
+                         token="eyJhbGci-SECRET-TOKEN")
+    s = str(t)
+    assert "eyJhbGci-SECRET-TOKEN" not in s
+    assert "auth=bearer" in s
+    assert t.base_url in s
