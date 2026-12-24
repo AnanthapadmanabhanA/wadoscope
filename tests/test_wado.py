@@ -73,6 +73,52 @@ def test_split_without_boundary_is_empty():
     assert split_multipart(b"not multipart at all", "application/dicom") == []
 
 
+def test_split_handles_lf_only_line_endings():
+    # RFC 2387 mandates CRLF, but real DICOMweb servers sometimes emit bare LF
+    # framing. split_multipart must still recover each instance byte-for-byte:
+    # only the single LF the encoding inserts before the next boundary is
+    # dropped, so an instance whose own bytes contain a 0x0A survive intact.
+    body = (
+        b"--BND\n"
+        b"Content-Type: application/dicom\n"
+        b"\n"
+        b"first-instance\n"
+        b"--BND\n"
+        b"Content-Type: application/dicom\n"
+        b"\n"
+        b"second\x0a-instance\n"
+        b"--BND--\n"
+    )
+    ctype = 'multipart/related; type="application/dicom"; boundary=BND'
+    assert split_multipart(body, ctype) == [b"first-instance", b"second\x0a-instance"]
+
+
+def test_split_preserves_last_byte_without_trailing_eol():
+    # A non-conformant server may abut the final instance directly against the
+    # closing boundary with no CRLF in between. The last instance's final byte
+    # must not be mistaken for an inserted EOL and stripped.
+    body = (
+        b"--BND\r\n"
+        b"Content-Type: application/dicom\r\n"
+        b"\r\n"
+        b"raw-bytes-no-trailing-eol"
+        b"--BND--\r\n"
+    )
+    ctype = 'multipart/related; boundary=BND'
+    assert split_multipart(body, ctype) == [b"raw-bytes-no-trailing-eol"]
+
+
+def test_split_does_not_drop_a_part_lacking_a_header_block():
+    # A malformed/hostile part with no header/body separator must not be
+    # silently discarded — the read primitive returns its bytes rather than
+    # losing data (the leading CRLF is the raw-chunk fallback, not a parse).
+    body = b"--BND\r\nbare-payload-without-headers\r\n--BND--\r\n"
+    ctype = 'multipart/related; boundary=BND'
+    out = split_multipart(body, ctype)
+    assert len(out) == 1
+    assert b"bare-payload-without-headers" in out[0]
+
+
 def test_instance_filename_falls_back_to_index_without_uid():
     # a non-DICOM blob has no SOPInstanceUID -> indexed name
     assert _instance_filename(b"not a dicom file", 3) == "instance_003.dcm"
